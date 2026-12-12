@@ -15,7 +15,8 @@ interface Room { code: string; hostId: string; players: RP[]; bad: number | null
 const rooms = new Map<string, Room>();
 
 const app = express();
-app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))));
+const indexPath = fileURLToPath(new URL('./index.html', import.meta.url));
+app.get('/', (_req, res) => res.sendFile(indexPath));
 const http = createServer(app);
 const io = new Server(http);
 
