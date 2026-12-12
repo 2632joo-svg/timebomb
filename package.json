@@ -1,0 +1,18 @@
+{
+  "name": "wire-panic",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "tsx --test engine.test.ts",
+    "start": "tsx server.ts"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4",
+    "tsx": "^4.23.15"
+  },
+  "type": "module",
+  "private": "true",
+  "engines": {
+    "node": ">=20"
+  }
+}

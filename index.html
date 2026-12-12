@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ワイヤー・パニック(仮)</title>
+<style>
+:root{--bg:#10151c;--card:#1b2430;--fg:#e8edf3;--mut:#8b98a8;--acc:#f5a524;--good:#3ecf8e;--bad:#ff5d5d;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:520px;margin:0 auto;padding:16px 16px 110px}
+h1{font-size:22px;margin:8px 0 16px}
+.card{background:var(--card);border-radius:12px;padding:14px;margin:12px 0}
+button{font:inherit;color:#111;background:var(--acc);border:0;border-radius:10px;padding:12px 16px;width:100%;font-weight:700}
+button.sub{background:#2c3a4b;color:var(--fg)}
+button:disabled{opacity:.4}
+input{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid #33425a;background:#0f141b;color:var(--fg);margin:6px 0}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.row>.fix{flex:none;width:56px}
+.mut{color:var(--mut);font-size:14px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:#2c3a4b;margin-left:6px}
+.slot{flex:none;width:44px;height:60px;padding:0;border-radius:8px;background:#34475e;color:var(--fg)}
+.slot.sel{background:var(--acc);color:#111}
+.chip{display:inline-block;padding:4px 8px;border-radius:8px;background:#0f141b;margin:2px;font-size:14px}
+.turn{border:2px solid var(--acc)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#0b0f14;border-top:1px solid #2c3a4b}
+.big{font-size:22px;text-align:center;font-weight:800}
+#toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:10px;z-index:9;display:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="toast"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+// 表示名はここで変えられます
+const ROLE = { good: '解除班', bad: '爆破犯' };
+const WIRE = { safe: '⚪安全', defuse: '✂️解除', bomb: '💣爆弾' };
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+let S = null, sel = null, offline = false;
+const socket = io();
+
+const session = () => { try { return JSON.parse(store.get('tb_s') || 'null'); } catch { return null; } };
+const toast = (m) => { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = 'none'), 2500); };
+const done = (r) => { if (r.error) toast(r.error); else store.set('tb_s', JSON.stringify({ code: r.code, id: r.id })); };
+
+socket.on('connect', () => {
+  offline = false;
+  const s = session();
+  if (s) socket.emit('rejoin', s, (r) => { if (r.error) { store.del('tb_s'); S = null; toast(r.error); } render(); });
+  render();
+});
+socket.on('disconnect', () => { offline = true; render(); });
+socket.on('state', (s) => { S = s; if (!s.view || s.view.phase !== 'play' || s.view.turnPlayerId !== s.meId) sel = null; render(); });
+socket.on('notice', toast);
+socket.on('replaced', () => { store.del('tb_s'); S = null; toast('別の画面で開かれました'); render(); });
+
+const A = {
+  create() { const name = $('name').value.trim(); store.set('tb_n', name); socket.emit('create', { name }, done); },
+  join() { const name = $('name').value.trim(); store.set('tb_n', name); socket.emit('join', { name, code: $('code').value }, done); },
+  bad: (n) => socket.emit('bad', { bad: n }),
+  reset: () => socket.emit('resetBad'),
+  start: () => socket.emit('start'),
+  confirm: () => socket.emit('confirm'),
+  pick(t, s) { sel = { t, s }; render(); },
+  flip() { socket.emit('flip', { target: sel.t, slot: sel.s }); sel = null; },
+  lobby: () => socket.emit('lobby'),
+  leave() { store.del('tb_s'); socket.emit('leave'); S = null; render(); },
+  copy() {
+    const u = location.origin + '/?room=' + S.room.code;
+    (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('コピーしました'), () => prompt('このリンクを送ってください', u));
+  },
+};
+
+// ---------- 画面 ----------
+const home = () => {
+  const q = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+  return `<div class="card"><div class="mut">ニックネーム</div><input id="name" maxlength="12" value="${esc(store.get('tb_n') || '')}"></div>
+<div class="card"><button onclick="A.create()">部屋を作る</button></div>
+<div class="card"><div class="mut">部屋コード</div><input id="code" maxlength="4" value="${esc(q)}" style="text-transform:uppercase"><button class="sub" onclick="A.join()">参加する</button></div>`;
+};
+
+const lobby = () => {
+  const R = S.room, n = R.players.length, host = R.hostId === S.meId, warn = Math.abs(R.bad - R.def) >= 2;
+  const canMinus = host && n >= R.min && R.bad > 1, canPlus = host && n >= R.min && R.bad < n - 1;
+  return `<div class="card"><div class="mut">部屋コード</div><div class="big" style="font-size:36px;letter-spacing:6px">${R.code}</div><button class="sub" onclick="A.copy()">招待リンクをコピー</button></div>
+<div class="card"><b>参加者 ${n}/${R.max}</b>${R.players.map((p) => `<div>${esc(p.name)}${p.id === R.hostId ? '<span class="tag">ホスト</span>' : ''}${p.id === S.meId ? '<span class="tag">あなた</span>' : ''}${p.on ? '' : '<span class="tag">切断中</span>'}</div>`).join('')}</div>
+<div class="card"><b>役職の人数</b>
+<div class="row" style="margin:8px 0"><button class="sub fix" ${canMinus ? '' : 'disabled'} onclick="A.bad(${R.bad - 1})">−</button><div class="big">${ROLE.good}${n - R.bad} / ${ROLE.bad}${R.bad}</div><button class="sub fix" ${canPlus ? '' : 'disabled'} onclick="A.bad(${R.bad + 1})">＋</button></div>
+${warn ? '<div class="mut">⚠ バランスが崩れやすい設定です</div>' : ''}
+${host && R.bad !== R.def ? `<button class="sub" style="margin-top:8px" onclick="A.reset()">デフォルトに戻す</button>` : ''}
+${host ? '' : '<div class="mut">ホストが設定します</div>'}</div>
+${host ? `<button ${n >= R.min ? '' : 'disabled'} onclick="A.start()">${n >= R.min ? 'ゲーム開始' : 'あと' + (R.min - n) + '人必要'}</button>` : '<div class="mut">ホストの開始を待っています…</div>'}
+<button class="sub" style="margin-top:12px" onclick="A.leave()">退室</button>`;
+};
+
+const hdr = (v) => `<div class="mut">ラウンド ${v.round}/4 ・ 解除 ${v.defuseFound}/${v.defuseTotal} ・ ${ROLE.good}${v.goodCount}人 / ${ROLE.bad}${v.badCount}人</div>`;
+
+const inspect = () => {
+  const v = S.view, m = v.me, h = m.handSummary, waiting = S.room.players.filter((p) => !S.inspected.includes(p.id));
+  return hdr(v) + `<div class="card"><div class="mut">あなたの役職</div><div class="big" style="color:var(--${m.role})">${ROLE[m.role]}</div></div>
+<div class="card"><b>あなたの手札(${h.defuse + h.bomb + h.safe}枚)</b><div>✂️解除 ${h.defuse}枚 / 💣爆弾 ${h.bomb}枚 / ⚪安全 ${h.safe}枚</div><div class="mut">確認したら押してください。このあと並びはシャッフルされます。</div></div>
+<button ${m.inspected ? 'disabled' : ''} onclick="A.confirm()">${m.inspected ? '他の人を待っています' : '確認した'}</button>
+${waiting.length ? `<div class="mut" style="margin-top:8px">待ち: ${waiting.map((p) => esc(p.name)).join('、')}</div>` : ''}`;
+};
+
+const play = () => {
+  const v = S.view, me = S.meId, mine = v.turnPlayerId === me, tp = v.players.find((p) => p.id === v.turnPlayerId);
+  const on = (id) => S.room.players.find((p) => p.id === id)?.on;
+  const target = sel && v.players.find((p) => p.id === sel.t);
+  const cards = v.players.map((p) => {
+    const can = mine && p.id !== me && p.hiddenCount > 0;
+    const slots = Array.from({ length: p.hiddenCount }, (_, i) => `<button class="slot ${sel && sel.t === p.id && sel.s === i ? 'sel' : ''}" ${can ? `onclick="A.pick('${p.id}',${i})"` : 'disabled'}>?</button>`).join('');
+    return `<div class="card ${p.id === v.turnPlayerId ? 'turn' : ''}"><b>${esc(p.name)}</b>${p.id === me ? '<span class="tag">あなた</span>' : ''}${p.id === v.turnPlayerId ? '<span class="tag">手番</span>' : ''}${on(p.id) ? '' : '<span class="tag">切断中</span>'}
+<div class="row" style="flex-wrap:wrap;justify-content:flex-start;margin-top:8px">${slots}</div>
+<div>${p.revealed.map((w) => `<span class="chip">${WIRE[w]}</span>`).join('')}</div></div>`;
+  }).join('');
+  const host = S.room.hostId === me;
+  return hdr(v) + `<div class="mut">このラウンドのめくり ${v.flipsThisRound}/${v.flipsPerRound}</div>` + cards +
+    (host ? `<button class="sub" onclick="if(confirm('ゲームを中止してロビーに戻りますか?'))A.lobby()">中止してロビーへ</button>` : '') +
+    `<div class="bar">${sel && target ? `<button onclick="A.flip()">${esc(target.name)}の${sel.s + 1}枚目をめくる</button>` : `<div class="mut" style="text-align:center">${mine ? '他の人の手札から1枚選んでください' : esc(tp.name) + ' が選んでいます…'}</div>`}</div>`;
+};
+
+const over = () => {
+  const v = S.view, host = S.room.hostId === S.meId, w = v.winner;
+  const why = { bomb: '爆弾がめくられました', defused: 'すべての解除ワイヤーが見つかりました', timeout: '4ラウンド以内に解除できませんでした' }[v.endReason];
+  return `<div class="card"><div class="big" style="color:var(--${w})">${ROLE[w]}の勝ち!</div><div class="mut" style="text-align:center">${why}</div></div>
+<div class="card"><b>役職</b>${v.players.map((p) => `<div>${esc(p.name)}:<b style="color:var(--${p.role})">${ROLE[p.role]}</b></div>`).join('')}</div>
+${host ? '<button onclick="A.lobby()">ロビーに戻る</button>' : '<div class="mut">ホストの操作を待っています…</div>'}
+<button class="sub" style="margin-top:12px" onclick="A.leave()">退室</button>`;
+};
+
+function render() {
+  let h = offline ? '<div class="card">接続が切れました。再接続しています…</div>' : '';
+  if (!S) h += home();
+  else if (S.room.stage === 'lobby') h += lobby();
+  else h += { inspect, play, gameOver: over }[S.view.phase]();
+  $('app').innerHTML = '<h1>ワイヤー・パニック<span class="mut">(仮)</span></h1>' + h;
+}
+render();
+</script>
+</body>
+</html>
