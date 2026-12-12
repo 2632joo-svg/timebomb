@@ -5,13 +5,13 @@ export type Wire = 'safe' | 'defuse' | 'bomb';
 export type Phase = 'inspect' | 'play' | 'gameOver';
 export type Rng = () => number; // 0以上1未満
 
-export const MIN_PLAYERS = 4;
+export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 10;
 export const MAX_ROUND = 4;
 
 /** 人数ごとのデフォルト爆弾犯人数 */
 export const DEFAULT_BAD: Record<number, number> = {
-  4: 2, 5: 2, 6: 2, 7: 3, 8: 3, 9: 3, 10: 4,
+  3: 1, 4: 2, 5: 2, 6: 2, 7: 3, 8: 3, 9: 3, 10: 4,
 };
 
 /** ラウンドごとの手札枚数(1→5, 2→4, 3→3, 4→2) */
