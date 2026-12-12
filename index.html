@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ワイヤー・パニック(仮)</title>
+<title>タイムボム</title>
 <style>
 :root{--bg:#10151c;--card:#1b2430;--fg:#e8edf3;--mut:#8b98a8;--acc:#f5a524;--good:#3ecf8e;--bad:#ff5d5d;color-scheme:dark}
 *{box-sizing:border-box}
@@ -143,7 +143,7 @@ function render() {
   if (!S) h += home();
   else if (S.room.stage === 'lobby') h += lobby();
   else h += { inspect, play, gameOver: over }[S.view.phase]();
-  $('app').innerHTML = '<h1>ワイヤー・パニック<span class="mut">(仮)</span></h1>' + h;
+  $('app').innerHTML = '<h1>タイムボム</h1>' + h;
 }
 render();
 </script>
