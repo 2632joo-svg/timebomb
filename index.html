@@ -48,12 +48,18 @@ button.cd:disabled{opacity:1}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#0b0f14;border-top:1px solid #2c3a4b}
 .big{font-size:22px;text-align:center;font-weight:800}
 #toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:10px;z-index:9;display:none}
+#help{position:fixed;inset:0;z-index:30;display:none;background:var(--bg);overflow:auto;padding:calc(12px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
+#help.show{display:block}
+.hw{max-width:520px;margin:0 auto}
+#help p{margin:8px 0}
+.qbtn{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;width:40px;height:40px;padding:0;border-radius:50%;z-index:5}
 </style>
 </head>
 <body>
 <main id="app"></main>
 <div id="toast"></div>
 <div id="fx" onclick="hideFx()"></div>
+<div id="help"></div>
 <script src="/socket.io/socket.io.js"></script>
 <script>
 // 表示名はここで変えられます
@@ -116,6 +122,45 @@ function fx(prev, cur) {
   }
   if (cur.view.round > prev.view.round) enq(roundHtml(cur.view.round), 2600);
 }
+
+// ---------- 遊び方 ----------
+let helpI = 0;
+const helpSlides = () => {
+  const cd = (t) => `<span class="cd i-${t}" style="width:84px"></span>`;
+  const setup = S ? `<div class="card">今回の設定:${ROLE.good}${S.room.players.length - S.room.bad}人 / ${ROLE.bad}${S.room.bad}人</div>` : '';
+  return [
+    { t: 'ゲームの目的', h: `<p>プレイヤーは2つのチームに分かれます。</p>
+<p><b style="color:var(--good)">${ROLE.good}</b>は、仕掛けられた爆弾を止める側。<br><b style="color:var(--bad)">${ROLE.bad}</b>は、爆発させたい側です。</p>
+<p>自分の役職は自分だけが知っていて、誰が仲間かは分かりません。話し合いと駆け引きで、相手を見抜きましょう。</p>${setup}` },
+    { t: 'ワイヤーは3種類', h: `<div class="row" style="justify-content:space-around;margin:8px 0 12px">${cd('safe')}${cd('defuse')}${cd('bomb')}</div>
+<p><b>安全</b>:何も起きません。</p>
+<p><b>解除</b>:見つかるたびに解除が進みます。数は参加人数と同じです。</p>
+<p><b>爆弾</b>:めくった瞬間に爆発します。全体で1枚だけです。</p>` },
+    { t: '1ラウンドの流れ', h: `<p>① ワイヤーが配られます。自分のワイヤーの中身を確認できるのは、このときだけです。</p>
+<p>② 全員が確認すると、手札がシャッフルされます。持ち主にも、どれがどれか分からなくなります。</p>
+<p>③ 手番の人は、他の人の手札から1枚を選んでめくります。</p>
+<p>④ めくられたカードの持ち主が、次の手番になります。</p>
+<p>⑤ 参加人数と同じ回数めくると、ラウンド終了。残りのカードを集めて配り直します。</p>
+<p class="mut">ラウンドが進むごとに手札は5→4→3→2枚に減り、全部で4ラウンドです。</p>` },
+    { t: '勝敗', h: `<div class="row" style="justify-content:space-around;margin:8px 0 12px">${cd('defuse')}${cd('bomb')}</div>
+<p><b style="color:var(--good)">${ROLE.good}の勝ち</b><br>解除ワイヤーを、すべて見つける。</p>
+<p><b style="color:var(--bad)">${ROLE.bad}の勝ち</b><br>爆弾がめくられる。または、4ラウンドが終わっても解除がそろわない。</p>` },
+    { t: '遊ぶときのコツ', h: `<p>自分の手札の中身を正直に話すか、うそをつくかは自由です。アプリに宣言ボタンはないので、言葉で伝えます。</p>
+<p>他の人の発言をよく聞いて、誰の手札を狙うかを考えましょう。</p>
+<p>通話やチャットをつなぎながら遊ぶのがおすすめです。</p>
+<p class="mut">この説明は、画面右上の「？」からいつでも見直せます。</p>` },
+  ];
+};
+function renderHelp() {
+  const L = helpSlides(), s = L[helpI], last = helpI === L.length - 1;
+  $('help').className = 'show';
+  $('help').innerHTML = `<div class="hw"><div class="row"><span class="mut">遊び方 ${helpI + 1}/${L.length}</span><button class="sub fix" onclick="closeHelp()">✕</button></div>
+<div class="card pop"><div class="big" style="margin-bottom:12px">${s.t}</div>${s.h}</div>
+<div class="row"><button class="sub" ${helpI ? '' : 'disabled'} onclick="helpGo(-1)">戻る</button><button onclick="${last ? 'closeHelp()' : 'helpGo(1)'}">${last ? '閉じる' : '次へ'}</button></div></div>`;
+}
+function openHelp() { helpI = 0; renderHelp(); }
+function helpGo(d) { helpI = Math.max(0, helpI + d); renderHelp(); }
+function closeHelp() { $('help').className = ''; store.set('tb_seen', '1'); }
 
 const A = {
   create() { const name = $('name').value.trim(); store.set('tb_n', name); socket.emit('create', { name }, done); },
@@ -213,9 +258,10 @@ function render() {
   if (!S) h += home();
   else if (S.room.stage === 'lobby') h += lobby();
   else h += { inspect, play, gameOver: over }[S.view.phase]();
-  $('app').innerHTML = '<h1>タイムボム</h1>' + h;
+  $('app').innerHTML = '<h1>タイムボム</h1>' + h + '<button class="sub qbtn" onclick="openHelp()">？</button>';
 }
 render();
+if (!store.get('tb_seen')) openHelp();
 </script>
 </body>
 </html>
