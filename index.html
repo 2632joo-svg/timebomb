@@ -4,11 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e0a2e">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="タイムボム">
 <title>タイムボム</title>
 <style>
 :root{--bg:#0e0a2e;--card:#1b1550;--fg:#f1f3ff;--mut:#a3a3cf;--acc:#ffb938;--good:#4fc3f0;--bad:#ff6b78;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+body{margin:0;background:var(--bg) repeating-linear-gradient(-18deg,#ffffff08 0 70px,transparent 70px 140px) fixed;color:var(--fg);font:16px/1.5 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 main{max-width:520px;margin:0 auto;padding:16px 16px 110px}
 h1{font-size:22px;margin:8px 0 16px}
 .card{background:var(--card);border-radius:12px;padding:14px;margin:12px 0}
@@ -49,6 +53,17 @@ button.cd:disabled{opacity:1}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#0a0722;border-top:1px solid #2b2470}
 .big{font-size:22px;text-align:center;font-weight:800}
 #toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:10px;z-index:9;display:none}
+.hero{text-align:center;padding:36px 0 8px}
+.logo{font-size:44px;font-weight:900;letter-spacing:4px;line-height:1.1}
+.fuse{height:4px;width:70%;margin:10px auto 8px;background:#2b2470;border-radius:99px;overflow:hidden}
+.fuse i{display:block;height:100%;background:var(--acc);transform-origin:left;animation:burn 4s linear infinite}
+@keyframes burn{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.fan{position:relative;height:96px;width:150px;margin:16px auto 8px}
+.fan .cd{position:absolute;bottom:0;width:60px;transform-origin:50% 100%}
+.fan .cd:nth-child(1){left:6px;transform:rotate(-14deg)}
+.fan .cd:nth-child(2){left:45px;z-index:1}
+.fan .cd:nth-child(3){left:84px;transform:rotate(14deg);z-index:2}
+@media (prefers-reduced-motion:reduce){.fuse i,.shufl .cd,.cd.can{animation:none}}
 #help{position:fixed;inset:0;z-index:30;display:none;background:var(--bg);overflow:auto;padding:calc(12px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
 #help.show{display:block}
 .hw{max-width:520px;margin:0 auto}
@@ -81,10 +96,14 @@ const session = () => { try { return JSON.parse(store.get('tb_s') || 'null'); } 
 const toast = (m) => { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = 'none'), 2500); };
 const done = (r) => { if (r.error) toast(r.error); else store.set('tb_s', JSON.stringify({ code: r.code, id: r.id })); };
 
+let joinMode = false, invite = null;
+const roomParam = () => (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 4);
+function peek() { const q = roomParam(); if (q.length === 4) socket.emit('peek', { code: q }, (r) => { invite = r; render(); }); }
 socket.on('connect', () => {
   offline = false;
   const s = session();
-  if (s) socket.emit('rejoin', s, (r) => { if (r.error) { store.del('tb_s'); S = null; toast(r.error); } render(); });
+  if (s) socket.emit('rejoin', s, (r) => { if (r.error) { store.del('tb_s'); S = null; toast(r.error); peek(); } render(); });
+  else peek();
   render();
 });
 socket.on('disconnect', () => { offline = true; render(); });
@@ -165,7 +184,10 @@ function closeHelp() { $('help').className = ''; store.set('tb_seen', '1'); }
 
 const A = {
   create() { const name = $('name').value.trim(); store.set('tb_n', name); socket.emit('create', { name }, done); },
-  join() { const name = $('name').value.trim(); store.set('tb_n', name); socket.emit('join', { name, code: $('code').value }, done); },
+  join() { const name = $('name').value.trim(); store.set('tb_n', name); socket.emit('join', { name, code: invite && !invite.error ? roomParam() : $('code').value }, done); },
+  joinMode() { store.set('tb_n', $('name').value.trim()); joinMode = true; render(); },
+  back() { store.set('tb_n', $('name').value.trim()); joinMode = false; render(); },
+  noInvite() { store.set('tb_n', $('name').value.trim()); invite = null; try { history.replaceState(null, '', location.pathname); } catch {} render(); },
   bad: (n) => socket.emit('bad', { bad: n }),
   reset: () => socket.emit('resetBad'),
   start: () => socket.emit('start'),
@@ -174,7 +196,7 @@ const A = {
   flip() { socket.emit('flip', { target: sel.t, slot: sel.s }); sel = null; },
   role() { showRole = !showRole; render(); },
   lobby: () => socket.emit('lobby'),
-  leave() { store.del('tb_s'); socket.emit('leave'); S = null; render(); },
+  leave() { store.del('tb_s'); socket.emit('leave'); S = null; invite = null; joinMode = false; try { history.replaceState(null, '', location.pathname); } catch {} render(); },
   copy() {
     const u = location.origin + '/?room=' + S.room.code;
     (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('コピーしました'), () => prompt('このリンクを送ってください', u));
@@ -183,10 +205,20 @@ const A = {
 
 // ---------- 画面 ----------
 const home = () => {
-  const q = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
-  return `<div class="card"><div class="mut">ニックネーム</div><input id="name" maxlength="12" value="${esc(store.get('tb_n') || '')}"></div>
-<div class="card"><button onclick="A.create()">部屋を作る</button></div>
-<div class="card"><div class="mut">部屋コード</div><input id="code" maxlength="4" value="${esc(q)}" style="text-transform:uppercase"><button class="sub" onclick="A.join()">参加する</button></div>`;
+  const q = roomParam(), inv = invite && !invite.error ? invite : null;
+  const hero = `<div class="hero"><div class="logo">タイムボム</div><div class="fuse"><i></i></div><div class="mut">Created By Claude</div>
+<div class="fan"><span class="cd i-safe"></span><span class="cd i-defuse"></span><span class="cd i-bomb"></span></div></div>`;
+  const nick = `<div class="card"><div class="mut">ニックネーム</div><input id="name" maxlength="12" value="${esc(store.get('tb_n') || '')}"></div>`;
+  const note = q && invite && invite.error ? `<div class="card mut">${esc(invite.error)}</div>` : '';
+  const foot = '<div class="mut" style="text-align:center;margin-top:14px;font-size:12px">3〜10人 ・ 通話しながら遊ぼう</div>';
+  if (inv) {
+    return hero + `<div class="card pop" style="text-align:center"><div class="mut">招待されています</div><div style="font-size:17px;font-weight:700;margin-top:2px">${esc(inv.host)}さんの部屋</div><div class="big" style="letter-spacing:6px;margin-top:2px">${esc(q)}</div><div class="mut">${inv.n}人が参加中</div></div>` + nick +
+      (inv.started ? '<div class="card mut">この部屋は、ゲーム中か満員のため入れません</div>' : '<button onclick="A.join()">参加する</button>') +
+      `<div style="text-align:center;margin-top:12px"><a class="mut" href="#" onclick="A.noInvite();return false">自分で部屋を作る</a></div>` + foot;
+  }
+  return hero + note + nick + (joinMode
+    ? `<div class="card"><div class="mut">部屋コード</div><input id="code" maxlength="4" autocapitalize="characters" style="text-transform:uppercase"></div><button onclick="A.join()">参加する</button><div style="margin-top:8px"><button class="sub" onclick="A.back()">戻る</button></div>`
+    : `<button onclick="A.create()">部屋を作る</button><div style="margin-top:8px"><button class="sub" onclick="A.joinMode()">部屋に入る</button></div>`) + foot;
 };
 
 const lobby = () => {
@@ -259,7 +291,7 @@ function render() {
   if (!S) h += home();
   else if (S.room.stage === 'lobby') h += lobby();
   else h += { inspect, play, gameOver: over }[S.view.phase]();
-  $('app').innerHTML = '<h1>タイムボム</h1>' + h + '<button class="sub qbtn" onclick="openHelp()">？</button>';
+  $('app').innerHTML = (S ? '<h1>タイムボム</h1>' : '') + h + '<button class="sub qbtn" onclick="openHelp()">？</button>';
 }
 render();
 if (!store.get('tb_seen')) openHelp();

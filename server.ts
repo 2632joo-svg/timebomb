@@ -17,6 +17,16 @@ const rooms = new Map<string, Room>();
 const app = express();
 const indexPath = fileURLToPath(new URL('./index.html', import.meta.url));
 app.get('/', (_req, res) => res.sendFile(indexPath));
+for (const f of ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) {
+  app.get('/' + f, (_req, res) => res.sendFile(fileURLToPath(new URL('./' + f, import.meta.url))));
+}
+app.get('/manifest.webmanifest', (_req, res) => {
+  res.type('application/manifest+json').send(JSON.stringify({
+    name: 'タイムボム', short_name: 'タイムボム', start_url: '/', display: 'standalone',
+    background_color: '#0e0a2e', theme_color: '#0e0a2e',
+    icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }],
+  }));
+});
 const http = createServer(app);
 const io = new Server(http);
 
@@ -102,6 +112,12 @@ io.on('connection', (s) => {
     attach(s, r, p);
     ack?.({ code: r.code, id: p.id });
     send(r);
+  });
+
+  s.on('peek', (d: any, ack?: Function) => {
+    const r = rooms.get(String(d?.code ?? '').toUpperCase().trim());
+    if (!r) return ack?.({ error: '招待された部屋が見つかりません' });
+    ack?.({ host: r.players.find((p) => p.id === r.hostId)?.name ?? '', n: r.players.length, started: !!r.game || r.players.length >= MAX_PLAYERS });
   });
 
   s.on('rejoin', (d: any, ack?: Function) => {
