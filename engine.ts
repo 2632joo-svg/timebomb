@@ -223,6 +223,7 @@ export interface PlayerView {
     hiddenCount: number; // 伏せられている枚数
     revealed: Wire[];
     role: Role | null; // gameOver のときだけ公開
+    rest: Wire[] | null; // gameOver のときだけ、めくられなかったワイヤーを公開
   }[];
 }
 
@@ -257,6 +258,7 @@ export function toPlayerView(s: GameState, viewerId: string): PlayerView {
       hiddenCount: p.hand.length,
       revealed: p.revealed,
       role: over ? p.role : null,
+      rest: over ? p.hand : null,
     })),
   };
 }
